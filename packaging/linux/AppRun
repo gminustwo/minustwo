@@ -17,8 +17,9 @@ system=
 if [[ -z $system || $(printf '%s\n%s\n' "$system" "$bundled" | sort -V | tail -1) == "$bundled" ]]; then
     export LD_LIBRARY_PATH="$here/usr/lib/cxx:$LD_LIBRARY_PATH"
 fi
-# The AppImage is read-only: saves, settings, mods and the prepared game go to the data folder.
-export MT_DATA_DIR=${MT_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/minustwo}
+# The AppImage is read-only: saves, settings, mods and the prepared game go to the data folder, RecompLauncher's
+# own for the game when it starts it (RECOMPLAUNCHER_DATA), else ~/.local/share/minustwo.
+export MT_DATA_DIR=${MT_DATA_DIR:-${RECOMPLAUNCHER_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/minustwo}}
 mkdir -p "$MT_DATA_DIR"
 
 cd -- "$share"
