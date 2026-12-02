@@ -41,6 +41,10 @@ PORT = port_folder()
 # The port's Python modules (scripts/): the game image steps, settings files and the game's releases.
 sys.path.insert(0, str(PORT / 'scripts'))
 import game_release  # noqa: E402
+# RecompLauncher keeps a game's saves, settings and logs in its own folder for the game ({data}, passed as
+# RECOMPLAUNCHER_DATA); an MT_DATA_DIR the player sets still wins.
+if os.environ.get('RECOMPLAUNCHER_DATA') and not os.environ.get('MT_DATA_DIR'):
+    os.environ['MT_DATA_DIR'] = os.environ['RECOMPLAUNCHER_DATA']
 if FROZEN and sys.platform == 'darwin':
     # An app bundle is not written into: saves, settings, mods and the prepared game go to Application
     # Support (run.py, started by this program, inherits the folder).
