@@ -15,17 +15,13 @@
   "prepare": {
     "program": ["MinusTwo.exe", "minustwo-x86_64.AppImage"],
     "args": ["--prepare", "--game", "{game}"],
-    "label": "Preparing the game image",
-    "timeout": 600
+    "label": "Preparing the game image"
   },
   "config": [
     {
       "id": "main",
       "format": "ini",
-      "file": [
-        { "path": "{install}/minustwo.ini", "if": "{install}/MinusTwo.exe" },
-        { "path": "{local}/minustwo/minustwo.ini" }
-      ]
+      "file": [{ "path": "{data}/minustwo.ini" }]
     }
   ],
   "settings": [
@@ -96,20 +92,12 @@
     }
   ],
   "saves": [
-    "{install}/user/savedata",
-    "{install}/user/trophies.dat",
-    "{local}/minustwo/user/savedata",
-    "{local}/minustwo/user/trophies.dat"
+    "{data}/user/savedata",
+    "{data}/user/trophies.dat"
   ],
   "folders": {
-    "saves": [
-      { "path": "{install}/user/savedata", "if": "{install}/MinusTwo.exe" },
-      { "path": "{local}/minustwo/user/savedata" }
-    ],
-    "logs": [
-      { "path": "{install}/user", "if": "{install}/MinusTwo.exe" },
-      { "path": "{local}/minustwo/user" }
-    ]
+    "saves": [{ "path": "{data}/user/savedata" }],
+    "logs": [{ "path": "{data}/user" }]
   },
   "exit_codes": {
     "20": "This processor lacks an instruction set the game needs. The log says which one."
