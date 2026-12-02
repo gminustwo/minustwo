@@ -158,6 +158,8 @@ for a desktop shortcut or Steam's *Add a Non-Steam Game*.
 
 Saves, the shader cache and `user/last_run.log` are in the `user` folder next to the port; settings are in
 `settings.json` (launcher) and `minustwo.ini` (display and input, also changed by the in-game menu).
+Started from RecompLauncher, all of them are in its data folder for the game (`recompdata` in the game's folder,
+`RECOMPLAUNCHER_DATA`) on every system; `MT_DATA_DIR` still wins when you set it.
 
 **Your PS4 save**: a decrypted save works as it is (tested with a shadPS4 save, which holds the same files as one
 exported decrypted from a PS4). With the game closed, put its `SAVEDATA00` folder (the one with `DATA.BIN`) at
