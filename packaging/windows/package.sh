@@ -29,8 +29,8 @@ export PIP_CACHE_DIR=${PIP_CACHE_DIR:-$PWD/out/pip-cache}
 out/pyenv/Scripts/python.exe -m pip install -q --disable-pip-version-check pyinstaller pillow iced-x86==1.21.0
 # The scripts run inside MinusTwo.exe (--script): the standard modules they import come along.
 hidden=()
-for module in argparse base64 collections hashlib json re shutil socket struct tempfile threading uuid \
-              xml.etree.ElementTree urllib.request ctypes.wintypes iced_x86; do
+for module in argparse base64 calendar collections hashlib http.client json re shutil socket struct tempfile \
+              threading uuid xml.etree.ElementTree urllib.parse urllib.request zlib ctypes.wintypes iced_x86; do
     hidden+=(--hidden-import "$module")
 done
 out/pyenv/Scripts/python.exe -m PyInstaller --noconfirm --clean --log-level WARN --windowed --copy-metadata pillow \
