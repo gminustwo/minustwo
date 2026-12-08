@@ -199,7 +199,7 @@ def game_environment(values):
     env = {**os.environ, 'MT_GAME_DIR': values['game_dir'], 'MT_LANGUAGE': language,
            'MT_UNLOCK_ADDONS': '1' if values['unlock_addons'] else '0', 'MT_CONFIG': str(INI),
            'MT_DATA_DIR': str(DATA), 'MT_MODS_ENABLED': '1' if values.get('mods_enabled', True) else '0',
-           'PYTHONIOENCODING': 'utf-8'}
+           'MT_PORT_VERSION': VERSION, 'PYTHONIOENCODING': 'utf-8'}
     # The startup options are built-in patches (run.py adds them to the ones MT_PATCHES already names).
     chosen = [n for n in os.environ.get('MT_PATCHES', '').split(';') if n.strip()]
     chosen += [patch for key, patch, _, _ in STARTUP_PATCHES if values.get(key) and patch not in chosen]
@@ -295,12 +295,23 @@ def session_line(environ=os.environ, now=None):
     return f'Minus Two {VERSION} ({package}{", started through Steam" if steam else ""}), {started}\n'
 
 
-def start_game(values, log_file):
+def start_game(values, log_file, lines=()):
+    """run.py with the launcher's settings, its output into log_file after the session line and `lines` (what
+    the launcher's save sync did since the last start)."""
     log_file.write(session_line().encode())
+    for line in lines:
+        log_file.write(f'{line}\n'.encode('utf-8', 'replace'))
     log_file.flush()
     no_window = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
     return subprocess.Popen(game_command(), cwd=PORT, env=game_environment(values), stdin=subprocess.DEVNULL,
                             stdout=log_file, stderr=subprocess.STDOUT, creationflags=no_window)
+
+
+def sync_game(values):
+    """(title id, version) of the game run.py starts (with MT_PATCH_DIR's update when one is set), for the save
+    sync's version check and its uploads' note."""
+    sfo = game_sfo(os.environ.get('MT_PATCH_DIR')) or game_sfo(values['game_dir'])
+    return sfo.get('TITLE_ID'), sfo.get('APP_VER')
 
 
 def game_option(args):
@@ -700,6 +711,13 @@ class Launcher:
         self.style()
         self.art = None          # the key art (PIL image) of the chosen dump
         self.banner_photo = None
+        # Save sync (scripts/save_sync.py), on when user/save_server.json exists: the Play page shows it.
+        import save_sync
+        self.sync_lines = []     # its log lines since the last start, for the game log
+        self.sync_thread = None  # its check or answer running now
+        self.play_wait = None    # PLAY waits (until this time) for that to end
+        self.sync = save_sync.for_port(os.environ, DATA, log=self.sync_log, port_version=VERSION,
+                                       game=sync_game(self.values))
         self.build()
         self.refresh_game()
         self.resume(take_resume())
@@ -714,6 +732,9 @@ class Launcher:
         # Answers of the update check and download, run on the window's thread.
         self.ui_calls = queue.Queue()
         self.root.after(150, self.poll_ui)
+        if self.sync.on:
+            self.sync_job(self.sync.check)
+            self.root.after(500, self.poll_sync)
         self.update_box = None
         self.pending_update = None  # an update ready while the game runs: installed once it closes
         if GITHUB_REPO and self.values.get('check_updates', True):
@@ -1015,6 +1036,8 @@ class Launcher:
         folder = ttk.Frame(ready)
         folder.grid(row=ready.next_row + 1, column=0, columnspan=2, sticky='w', pady=(self.px(10), 0))
         ttk.Button(folder, text='Change the game folder…', command=self.choose_game).pack(side='left')
+        ready.next_row += 2
+        self.build_sync(ready)
 
         quick = ttk.Frame(body)
         quick.grid(row=1, column=1, sticky='nwe')
@@ -1080,6 +1103,122 @@ class Launcher:
             self.root.after(100, self.poll_card)
             return
         self.refresh_checks()
+
+    # ---- save sync (scripts/save_sync.py) ---------------------------------------------------------------
+    def build_sync(self, parent):
+        """The Play page's Save sync section: only when user/save_server.json turns sync on (or names a
+        server it cannot use)."""
+        self.sync_box, self.sync_shown = None, None
+        if self.sync.status().phase == 'off':
+            return
+        self.section(parent, 'Save sync')
+        self.sync_box = self.ttk.Frame(parent)
+        self.sync_box.grid(row=parent.next_row, column=0, columnspan=2, sticky='we')
+        parent.next_row += 1
+        # Its lines wrap at the width the column shows (the window's: the Steam Deck's is 1280 pixels).
+        self.sync_wrap = self.px(380)
+        parent.bind('<Configure>', lambda event: self.wrap_sync(event.width), add='+')
+        self.refresh_sync()
+
+    def wrap_sync(self, width):
+        self.sync_wrap = max(self.px(200), width - self.px(34))
+        for label in self.sync_box.grid_slaves(column=1):
+            if isinstance(label, self.ttk.Label):  # (not the buttons' row, which spans this column too)
+                label.configure(wraplength=self.sync_wrap)
+
+    def refresh_sync(self):
+        """The section again when the sync's state changed: its line, a conflict's two saves and two answers,
+        Try again when the server was away or something failed."""
+        if not self.sync_box:
+            return
+        status = self.sync.status()
+        running = bool(self.process and self.process.poll() is None)
+        busy = bool(self.sync_thread and self.sync_thread.is_alive())
+        shown = (tuple(sorted(status.__dict__.items())), running, busy)
+        if shown == self.sync_shown:
+            return
+        self.sync_shown = shown
+        tk, ttk = self.tk, self.ttk
+        for widget in self.sync_box.winfo_children():
+            widget.destroy()
+        phase, text = status.phase, status.text
+        mark, colour = {'synced': ('✓', ACCENT_HI), 'conflict': ('!', WARN), 'offline': ('•', WARN),
+                        'failed': ('✗', RED)}.get(phase, ('•', MUTED))
+        if running and phase != 'conflict':
+            mark, colour, text = '•', ACCENT_HI, 'GODZILLA is running: its saves go up to the server as the game writes them.'
+        lines = [(mark, colour, text)]
+        if phase == 'conflict':
+            lines.append(('', MUTED, "This device's save: " + (f'changed {status.local_when}' if status.local_when
+                                                                else 'changed since the last sync')))
+            lines.append(('', MUTED, f"The server's save: from {status.server_device or 'another device'} at "
+                                     f'{status.server_when}' + (f' ({status.server_note})' if status.server_note else '')))
+            if running:
+                lines.append(('', MUTED, 'Choose which save to keep once the game closes.'))
+        for i, (mark, colour, text) in enumerate(lines):
+            tk.Label(self.sync_box, text=mark, bg=PANEL, fg=colour, font=self.font(12, 'bold')).grid(
+                row=i, column=0, sticky='nw', padx=(0, self.px(10)), pady=self.px(2))
+            ttk.Label(self.sync_box, text=text, style='Check.TLabel' if i == 0 else 'Muted.TLabel',
+                      wraplength=self.sync_wrap, justify='left').grid(row=i, column=1, sticky='w', pady=self.px(2))
+        buttons = []
+        if phase == 'conflict' and not running:
+            buttons = [("Keep this device's save", self.sync_keep), ("Use the server's save", self.sync_use)]
+        elif phase in ('offline', 'failed') and not running and self.sync.on:
+            buttons = [('Try again', lambda: self.sync_job(self.sync.retry))]
+        if buttons:
+            row = ttk.Frame(self.sync_box)
+            row.grid(row=len(lines), column=0, columnspan=2, sticky='w', pady=(self.px(8), 0))
+            for label, command in buttons:
+                button = ttk.Button(row, text=label, command=command)
+                button.pack(side='left', padx=(0, self.px(8)))
+                if busy:
+                    button.state(['disabled'])
+
+    def sync_log(self, line):
+        """The launcher's sync lines go into the next game log (after its first line), with their time."""
+        import save_sync
+        self.sync_lines = [*self.sync_lines[-59:],
+                           f'[sync] launcher, {time.strftime("%H:%M:%S")}: {save_sync.private(line)}']
+        if sys.stderr:
+            print(self.sync_lines[-1], file=sys.stderr, flush=True)
+
+    def sync_job(self, work):
+        """A check or an answer, on its own thread (a launcher closed meanwhile still finishes it)."""
+        if self.sync_thread and self.sync_thread.is_alive():
+            return
+
+        def run():
+            try:
+                work()
+            finally:
+                self.ui_calls.put(self.refresh_sync)
+        self.sync_thread = threading.Thread(target=run, name='save-sync')
+        self.sync_thread.start()
+        self.root.after(100, self.refresh_sync)
+
+    def poll_sync(self):
+        """Keeps the section current, and asks the server again every few seconds while it is away."""
+        running = bool(self.process and self.process.poll() is None)
+        if not running and self.sync.retry_due() and not (self.sync_thread and self.sync_thread.is_alive()):
+            self.sync_job(self.sync.check)
+        self.refresh_sync()
+        try:
+            self.root.after(500, self.poll_sync)
+        except self.tk.TclError:
+            pass
+
+    def sync_keep(self):
+        from tkinter import messagebox
+        other = self.sync.status().server_device or 'the other device'
+        if messagebox.askyesno('Minus Two', "Keep this device's save?\n\nIt goes up to the server as the newest save. "
+                                            f"The server keeps the save from {other} in its history."):
+            self.sync_job(self.sync.keep_local)
+
+    def sync_use(self):
+        from tkinter import messagebox
+        other = self.sync.status().server_device or 'the other device'
+        if messagebox.askyesno('Minus Two', f"Use the server's save, from {other}?\n\nIt replaces this device's "
+                                            'save, which is kept as a backup in user/save-sync/backups.'):
+            self.sync_job(self.sync.use_server)
 
     def draw_banner(self):
         """The game's key art (sce_sys/pic1.png of the player's dump; none ships with the port), cropped
@@ -2022,13 +2161,32 @@ class Launcher:
     def play(self):
         if self.process and self.process.poll() is None:
             return
+        # The save sync's check or download ends first (10 s at most), so the game finds its save in place.
+        if self.sync_thread and self.sync_thread.is_alive():
+            self.play_wait = self.play_wait or time.monotonic() + 10
+            if time.monotonic() < self.play_wait:
+                self.summary.configure(text='Waiting for the save sync…', fg=ACCENT_HI)
+                self.root.after(200, self.play)
+                return
+        self.play_wait = None
+        if self.sync.status().phase == 'conflict':
+            from tkinter import messagebox
+            if not messagebox.askyesno('Minus Two', "Both this device and the server have a newer save (Play page, "
+                                                    "Save sync). Play with this device's save for now?\n\nNothing goes "
+                                                    'up to the server until you choose which save to keep.'):
+                self.update_summary()
+                return
         self.save(announce=False)
         LOG.parent.mkdir(parents=True, exist_ok=True)
         log = open(LOG, 'wb')
+        # The game's run.py syncs from now on: the launcher puts no download in place until it has ended.
+        self.sync.boot()
+        lines, self.sync_lines = self.sync_lines, []
         try:
-            self.process = start_game(self.values, log)
+            self.process = start_game(self.values, log, lines)
         except OSError as error:
             log.close()
+            self.sync.unboot()
             self.summary.configure(text=f'Could not start: {error}', fg=RED)
             return
         self.play_button.state(['disabled'])
@@ -2046,6 +2204,10 @@ class Launcher:
             pending, self.pending_update = self.pending_update, None
             pending()
             return
+        if self.sync.on:
+            # What the game's run.py synced, and whether another device saved meanwhile.
+            self.sync.unboot()
+            self.sync_job(self.sync.check)
         if code in (0, 1, None):
             self.update_summary()
         else:

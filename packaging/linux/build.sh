@@ -30,8 +30,8 @@ install -m644 launcher/minustwo.png "$share/launcher/minustwo.png"
 # Windows: the standard modules those scripts import come along as hidden imports. PIL._tkinter_finder:
 # Pillow's pictures in Tk on Linux (key art, trophy icons), a module PyInstaller does not find itself.
 hidden=()
-for module in argparse base64 collections hashlib json re shutil socket struct tempfile threading uuid \
-              xml.etree.ElementTree urllib.request iced_x86 PIL._tkinter_finder; do
+for module in argparse base64 calendar collections hashlib http.client json re shutil socket struct tempfile \
+              threading uuid xml.etree.ElementTree urllib.parse urllib.request zlib iced_x86 PIL._tkinter_finder; do
     hidden+=(--hidden-import "$module")
 done
 "$python" -m PyInstaller --noconfirm --clean --log-level WARN --windowed --copy-metadata pillow \

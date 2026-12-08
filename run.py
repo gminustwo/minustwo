@@ -242,7 +242,14 @@ def main():
         print(f'Game and update combined from {env["MT_PATCH_DIR"]}', flush=True)
     # The release (US or European), its version and the language: what a bug report needs first.
     import game_release
-    print(game_release.log_line(patches.game_sfo(game), env.get('MT_LANGUAGE', game_release.ENGLISH)), flush=True)
+    sfo = patches.game_sfo(game)
+    print(game_release.log_line(sfo, env.get('MT_LANGUAGE', game_release.ENGLISH)), flush=True)
+    # Save sync (<user>/save_server.json): the server's newest save comes down while the game image is
+    # prepared; the game's saves go up as it writes them and when it ends.
+    import save_sync
+    sync = save_sync.Session(save_sync.for_port(env, data, port_version=env.get('MT_PORT_VERSION', ''),
+                                                game=(sfo.get('TITLE_ID'), sfo.get('APP_VER'))))
+    sync.begin()
     original_game = game.resolve()
     game = Path(run_script('mods.py', game, '--out', out,
                            '--mods-dir', env.get('MT_MODS_DIR', data / 'mods'),
@@ -333,6 +340,7 @@ def main():
                                                   env.get('MT_STREAM_MEMORY', 'cached')):
             print(warning, flush=True)
 
+        sync.before_boot()
         # The in-game restart starts this script again once this process is gone.
         from save_backup import backup
         try:
@@ -362,8 +370,11 @@ def main():
         # No stdin: an inherited pipe (shells such as Git Bash) cost the game its console output.
         started = time.monotonic()
         process = subprocess.Popen(command, stdin=subprocess.DEVNULL, creationflags=no_console())
+        sync.playing()
         code = process.wait()
-        print(exit_line(code, time.monotonic() - started), flush=True)
+        ended, ended_at = time.monotonic(), time.time()
+        sync.finished()
+        print(exit_line(code, ended - started, ended_at), flush=True)
         return code
     finally:
         if mapping:
