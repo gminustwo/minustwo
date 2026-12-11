@@ -11,7 +11,10 @@ for Windows 10 and 11, Linux and the Steam Deck, and macOS on Apple silicon (exp
 
 Confirmed on the Steam Deck: it runs well at 30 FPS, rendering at 1080p.
 
-Questions, bug reports and news: the project's Discord server, https://discord.gg/G9ZdrHJkTb
+Questions and news: the project's Discord server, https://discord.gg/G9ZdrHJkTb. Bug reports go on
+[Issues](https://github.com/gminustwo/minustwo/issues), feature requests on
+[Discussions](https://github.com/gminustwo/minustwo/discussions/categories/feature-requests), where others can upvote
+them.
 
 > **No game files are included.** You need a dump of your own PS4 copy: the folder with `eboot.bin`, `sce_module`
 > and `sce_sys` (tested: the US release CUSA02046, versions 01.01 and 01.00, and the European release CUSA02058,

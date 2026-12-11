@@ -1,0 +1,28 @@
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Minus Two runs the game's own code, so requests about the PC side (settings, controls, displays, mods) are the easiest to add; changes to the game itself are case by case.
+
+        If someone asked for it already, upvote theirs (the arrow at its top left) and add what you'd like there: the most upvoted ideas come first. Something that doesn't work is a bug: report it on [Issues](https://github.com/gminustwo/minustwo/issues).
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: What it should do, and where you'd expect to find it (a menu, a button, a setting).
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why?
+      description: How you'd use it, or what it would fix for you. If another port or emulator does it, say how.
+
+  - type: input
+    id: version
+    attributes:
+      label: Minus Two version
+      description: The release you play, e.g. "v1.2.0".
