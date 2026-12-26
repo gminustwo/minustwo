@@ -2,6 +2,7 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "Minus Two",
+  "handles_discord_presence": true,
   "repo": "gminustwo/minustwo",
   "game": {
     "kind": "folder",
@@ -10,7 +11,8 @@
   },
   "start": {
     "program": ["MinusTwo.exe", "minustwo-x86_64.AppImage"],
-    "args": ["--play", "--game", "{game}"]
+    "args": ["--play", "--game", "{game}"],
+    "opens": "game"
   },
   "prepare": {
     "program": ["MinusTwo.exe", "minustwo-x86_64.AppImage"],
@@ -104,5 +106,32 @@
   },
   "actions": [
     { "id": "saves", "label": "Open saves folder", "open": "saves" }
-  ]
+  ],
+  "system": {
+    "windows": {
+      "version": "10.0.18362",
+      "graphics": { "vulkan": "1.3" },
+      "minimum": {
+        "os": "Windows 10 (1903 or newer) or Windows 11, 64-bit",
+        "cpu": "A 64-bit processor with AVX (Intel Sandy Bridge 2011 or newer, AMD FX or newer)",
+        "gpu": "A graphics card with Vulkan 1.3 and an up-to-date driver"
+      }
+    },
+    "linux": {
+      "glibc": "2.39",
+      "graphics": { "vulkan": "1.3" },
+      "minimum": {
+        "os": "A 64-bit Linux with glibc 2.39 or newer: SteamOS 3, Ubuntu 24.04+, Debian 13, Fedora, Bazzite",
+        "cpu": "A 64-bit x86 processor with AVX (the Steam Deck has it)",
+        "gpu": "A graphics card with Vulkan 1.3 and an up-to-date driver"
+      }
+    },
+    "macos": {
+      "version": "26",
+      "minimum": {
+        "os": "macOS 26 or newer, Rosetta 2",
+        "cpu": "A Mac with Apple silicon (M1 or newer)"
+      }
+    }
+  }
 }
